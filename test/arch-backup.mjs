@@ -254,6 +254,24 @@ test('backup: змінено лише на GitHub — ноутбук отрим�
     }
 });
 
+test('backup: новий файл лише на GitHub — з\'являється в .arch; видалений на ноутбуці — не воскресає', async () => {
+    const { root, projects, backupDir, remote } = await setup();
+    try {
+        await backup({ projectsRoot: projects, backupDir, pushNow: true });
+        await pushFromOtherClone(root, remote, 'a/test-new.txt', 'створено хмарою');
+        await backup({ projectsRoot: projects, backupDir, pushNow: true });
+        const f = join(projects, 'a', '.arch', 'test-new.txt');
+        assert.equal(await readFile(f, 'utf8'), 'створено хмарою', 'новий файл прийшов у .arch');
+        assert.match(await readFile(join(backupDir, '.backup-state', 'log.txt'), 'utf8'), /pulled: a\/test-new\.txt/);
+        await rm(f);
+        await backup({ projectsRoot: projects, backupDir, pushNow: true });
+        assert.equal(await exists(f), false, 'видалений на ноутбуці не повернувся');
+        assert.equal(await git(['show', 'main:a/test-new.txt'], remote), 'створено хмарою', 'у бекапі лишився');
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
 test('backup: змінено лише на ноутбуці — іде на GitHub поверх чужих комітів в інших файлах', async () => {
     const { root, projects, backupDir, remote } = await setup();
     try {

@@ -138,6 +138,21 @@ export async function syncArch(projectsRoot, backupDir, report = {}) {
             report.conflicts.push(`${rel} -> ${e.name}/${side}`);
             copied++;
         }
+        // Нові файли, що з'явились лише в бекапі (їх створила хмарна сесія) - у .arch.
+        // Є база = файл уже колись синхронізувався, а на ноутбуці його видалили -
+        // не воскрешаємо (видалення на ноутбуці - свідоме, бекап просто тримає копію).
+        const local = new Set(files.filter((f) => f.isFile()).map((f) => f.name));
+        const inBackup = await readdir(join(backupDir, e.name), { withFileTypes: true }).catch(() => []);
+        for (const f of inBackup) {
+            if (!f.isFile() || local.has(f.name) || /\.noutbuk-\d/.test(f.name)) continue;
+            const baseFile = join(baseRoot, e.name, f.name);
+            if (await stat(baseFile).then(() => true).catch(() => false)) continue;
+            const buf = await readFile(join(backupDir, e.name, f.name));
+            await writeFile(join(src, f.name), buf);
+            await mkdir(join(baseRoot, e.name), { recursive: true });
+            await writeFile(baseFile, buf);
+            report.pulled.push(`${e.name}/${f.name}`);
+        }
     }
     return copied;
 }
