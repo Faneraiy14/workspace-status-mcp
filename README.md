@@ -151,6 +151,14 @@ you're currently in:
    instead of the `args` exec form.
 4. Default: a single point at `<home>/Projects`.
 
+**Ignoring repos.** The hook never reminds about `<projectsRoot>/Architecture-backup`
+(it *is* the store of every repo's `.arch/`). To silence it for other repos,
+add an `ignore` array of folder names to the same config file; a trailing
+`*` matches by prefix:
+```json
+{ "points": [ { "projectsRoot": "/home/sviat/Projects" } ], "ignore": ["some-repo", "old-*"] }
+```
+
 `check_docs`/`sweep_status` accept the same idea directly as `points`/`roots`
 arguments (see below) if you want to query multiple locations from a
 conversation without touching the config file.

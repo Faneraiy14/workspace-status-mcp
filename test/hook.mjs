@@ -301,3 +301,24 @@ test('check-docs-reminder: Stop у фоні запускає arch-backup, якщ
         await rm(root, { recursive: true, force: true });
     }
 });
+
+test('check-docs-reminder: мовчить для Architecture-backup і для репо з "ignore" у конфіг-файлі (точна назва й префікс*)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ignore-'));
+    const projectsRoot = join(root, 'Projects');
+    const configPath = join(root, 'points.json');
+    try {
+        for (const r of ['Architecture-backup', 'skip-me', 'old-thing', 'watched']) await makeRepoWithCommit(join(projectsRoot, r));
+        await mkdir(join(projectsRoot, 'other', '.arch'), { recursive: true });
+        await writeFile(configPath, JSON.stringify({ points: [{ projectsRoot }], ignore: ['skip-me', 'old-*'] }));
+        const run = (repo) => execFileAsync('node', [HOOK_SCRIPT, 'SessionStart'], {
+            cwd: join(projectsRoot, repo),
+            env: { ...process.env, ARCH_BACKUP: '0', WATCH_POINTS_FILE: configPath },
+        }).then((r) => r.stdout.trim());
+        assert.equal(await run('Architecture-backup'), '');
+        assert.equal(await run('skip-me'), '');
+        assert.equal(await run('old-thing'), '');
+        assert.match(JSON.parse(await run('watched')).hookSpecificOutput.additionalContext, /missing/);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});

@@ -46,6 +46,12 @@
 // throttles itself and only ever adds/updates files in the backup, never
 // deletes). ARCH_BACKUP=0 turns this off.
 //
+// IGNORE - repos the hook never reminds about: <projectsRoot>/Architecture-backup
+// always (it IS the store of every repo's .arch/, a doc about it would only
+// duplicate it), plus the "ignore" array of the watch-points config file:
+//   {"points":[...], "ignore":["some-repo", "old-*"]}
+// Entries are repo folder names; a trailing "*" matches by prefix.
+//
 // Opt-in gate: if a point's docsRoot doesn't exist on disk AT ALL (in-repo
 // layout: no repo under projectsRoot has .arch/ yet), that
 // point stays fully silent - someone who's never used the Architecture-
@@ -96,9 +102,32 @@ async function findRepoUnderProjects(startDir, projectsRoot) {
     return null;
 }
 
+async function readConfig(filePath) {
+    try {
+        return JSON.parse(await readFile(filePath, 'utf8'));
+    } catch {
+        return null;
+    }
+}
+
+const configPath = () => process.env.WATCH_POINTS_FILE || join(homedir(), '.claude', 'workspace-status-points.json');
+
+// Architecture-backup - сховище .arch усіх репо, документ про нього лише дублював би вміст.
+const ALWAYS_IGNORED = ['Architecture-backup'];
+
+async function loadIgnore() {
+    const parsed = await readConfig(configPath());
+    const fromFile = parsed && Array.isArray(parsed.ignore) ? parsed.ignore.filter((s) => typeof s === 'string' && s) : [];
+    return [...ALWAYS_IGNORED, ...fromFile];
+}
+
+function isIgnored(repo, ignore) {
+    return ignore.some((pat) => pat.endsWith('*') ? repo.startsWith(pat.slice(0, -1)) : repo === pat);
+}
+
 async function loadPointsFromFile(filePath) {
     try {
-        const parsed = JSON.parse(await readFile(filePath, 'utf8'));
+        const parsed = await readConfig(filePath);
         const points = Array.isArray(parsed.points) ? parsed.points : null;
         if (!points || points.length === 0) return null;
         return points.filter((p) => p && typeof p.projectsRoot === 'string');
@@ -112,8 +141,7 @@ async function resolvePoints() {
         return [{ projectsRoot: process.argv[3], docsRoot: process.argv[4] || undefined }];
     }
 
-    const configPath = process.env.WATCH_POINTS_FILE || join(homedir(), '.claude', 'workspace-status-points.json');
-    const fromFile = await loadPointsFromFile(configPath);
+    const fromFile = await loadPointsFromFile(configPath());
     if (fromFile) return fromFile;
 
     if (process.env.PROJECTS_ROOT) {
@@ -193,6 +221,7 @@ async function main() {
         }
     }
     if (!matchedPoint) return; // жодна точка не покриває поточну робочу теку - тихо виходимо
+    if (isIgnored(repo, await loadIgnore())) return; // за цим репо стежити не треба
 
     const docsRoot = matchedPoint.docsRoot; // undefined -> in-repo схема (<repo>/.arch/)
     const optedIn = docsRoot
