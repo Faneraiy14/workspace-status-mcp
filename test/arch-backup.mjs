@@ -359,3 +359,27 @@ test('backup: pull не вдався — нічого не копіює й не 
         await rm(root, { recursive: true, force: true });
     }
 });
+
+test('backup: успадкований GIT_DIR чужого репо (push з git worktree) - коміт лише в бекап, чуже репо не зачеплене', async () => {
+    const { root, projects, backupDir } = await setup();
+    try {
+        const other = join(root, 'other');
+        await initRepo(other);
+        await writeFile(join(other, 'x.txt'), 'x');
+        await git(['add', 'x.txt'], other);
+        await git(['commit', '-q', '-m', 'x'], other);
+        const before = await git(['rev-parse', 'HEAD'], other);
+        const saved = process.env.GIT_DIR;
+        process.env.GIT_DIR = join(other, '.git');
+        try {
+            await backup({ projectsRoot: projects, backupDir, noPush: true });
+        } finally {
+            if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved;
+        }
+        assert.equal(await git(['rev-parse', 'HEAD'], other), before, 'чуже репо без нових комітів');
+        assert.equal(await git(['status', '--porcelain'], other), '', 'чуже репо без змін в індексі');
+        assert.match(await git(['log', '-1', '--format=%s'], backupDir), /^backup /);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});

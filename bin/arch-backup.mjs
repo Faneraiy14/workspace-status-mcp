@@ -25,6 +25,7 @@
 
 import { readdir, stat, readFile, writeFile, copyFile, mkdir, open, unlink, appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -33,11 +34,34 @@ const ARCH_DIR = '.arch';
 const PUSH_EVERY_MS = Number(process.env.ARCH_BACKUP_PUSH_EVERY_MS) || 30 * 60 * 1000;
 const LOCK_STALE_MS = 5 * 60 * 1000;
 
+// Змінні, якими git вказує, ЯКЕ репо брати. Хук pre-push успадковує їх від push-у іншого репо (з git worktree -
+// GIT_DIR того репо), і бекап комітив і пушив себе в те репо, а не в бекап. Тому git тут завжди з чистим
+// оточенням - репо лише за cwd.
+const GIT_LOCATION_VARS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_NAMESPACE', 'GIT_QUARANTINE_PATH', 'GIT_CEILING_DIRECTORIES',
+    'GIT_DISCOVERY_ACROSS_FILESYSTEM', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'];
+
+function cleanGitEnv() {
+    const env = { ...process.env, ARCH_BACKUP: '0' };
+    for (const k of GIT_LOCATION_VARS) delete env[k];
+    for (const k of Object.keys(env)) if (/^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(k)) delete env[k];
+    return env;
+}
+
 async function git(args, cwd) {
     // ARCH_BACKUP=0 - щоб глобальний pre-push хук не запустив бекап знову
     // з push-у самого бекапу (інакше нескінченне коло).
-    const { stdout } = await execFileAsync('git', args, { cwd, env: { ...process.env, ARCH_BACKUP: '0' }, timeout: 120000 });
+    const { stdout } = await execFileAsync('git', args, { cwd, env: cleanGitEnv(), timeout: 120000 });
     return stdout.trim();
+}
+
+// Запобіжник: git у теці бекапу має бачити саме репо бекапу (корінь = backupDir), інакше - нічого не робити.
+async function assertBackupRepo(backupDir) {
+    const top = await git(['rev-parse', '--show-toplevel'], backupDir);
+    const gitDir = await git(['rev-parse', '--absolute-git-dir'], backupDir);
+    if (realpathSync(top) !== realpathSync(backupDir) || realpathSync(gitDir) !== realpathSync(join(backupDir, '.git'))) {
+        throw new Error(`arch-backup: git у ${backupDir} бачить інше репо (${gitDir}) - бекап зупинено`);
+    }
 }
 
 // Спільна база: вміст файлу на момент останньої синхронізації, коли ноутбук і бекап
@@ -194,6 +218,7 @@ export async function backup({ projectsRoot, backupDir, pushNow = false, noPush 
         await appendFile(ignoreFile, '.backup-state/\n');
     }
     return withLock(stateDir, async () => {
+        await assertBackupRepo(backupDir);
         // спершу свіже з remote; помилка тут летить у main() -> лог, нічого не закомічено
         if (!noPush && (await git(['remote'], backupDir)) !== '') {
             const up = await git(['rev-parse', '--abbrev-ref', '@{u}'], backupDir).catch(() => null);
