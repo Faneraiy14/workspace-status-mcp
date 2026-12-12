@@ -39,7 +39,8 @@ const LOCK_STALE_MS = 5 * 60 * 1000;
 // оточенням - репо лише за cwd.
 const GIT_LOCATION_VARS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
     'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX', 'GIT_NAMESPACE', 'GIT_QUARANTINE_PATH', 'GIT_CEILING_DIRECTORIES',
-    'GIT_DISCOVERY_ACROSS_FILESYSTEM', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'];
+    'GIT_DISCOVERY_ACROSS_FILESYSTEM', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT',
+    'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE', 'GIT_NO_REPLACE_OBJECTS', 'GIT_REPLACE_REF_BASE', 'GIT_SHALLOW_FILE'];
 
 function cleanGitEnv() {
     const env = { ...process.env, ARCH_BACKUP: '0' };
@@ -210,6 +211,8 @@ async function withLock(stateDir, fn, waitMs = 0) {
 }
 
 export async function backup({ projectsRoot, backupDir, pushNow = false, noPush = false, waitMs = pushNow ? 90000 : 0 }) {
+    // спершу - чи це саме репо бекапу; до будь-якого запису в теку (інакше лишили б файли в чужому репо)
+    await assertBackupRepo(backupDir);
     const stateDir = join(backupDir, '.backup-state');
     await mkdir(stateDir, { recursive: true });
     // службова тека (lock, лог, час пушу) - не частина бекапу
@@ -218,7 +221,6 @@ export async function backup({ projectsRoot, backupDir, pushNow = false, noPush 
         await appendFile(ignoreFile, '.backup-state/\n');
     }
     return withLock(stateDir, async () => {
-        await assertBackupRepo(backupDir);
         // спершу свіже з remote; помилка тут летить у main() -> лог, нічого не закомічено
         if (!noPush && (await git(['remote'], backupDir)) !== '') {
             const up = await git(['rev-parse', '--abbrev-ref', '@{u}'], backupDir).catch(() => null);

@@ -383,3 +383,24 @@ test('backup: успадкований GIT_DIR чужого репо (push з gi
         await rm(root, { recursive: true, force: true });
     }
 });
+
+test('backup: тека бекапу без свого .git усередині чужого репо - відмова, у чуже репо нічого не записано', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'arch-backup-'));
+    try {
+        const other = join(root, 'other');
+        await initRepo(other);
+        await writeFile(join(other, 'x.txt'), 'x');
+        await git(['add', 'x.txt'], other);
+        await git(['commit', '-q', '-m', 'x'], other);
+        const projects = join(root, 'Projects');
+        await mkdir(join(projects, 'a', '.arch'), { recursive: true });
+        await writeFile(join(projects, 'a', '.arch', 'README.txt'), 'a');
+        const backupDir = join(other, 'sub');
+        await mkdir(backupDir);
+        await assert.rejects(backup({ projectsRoot: projects, backupDir, noPush: true }), /інше репо/);
+        assert.equal(await git(['rev-list', '--count', 'HEAD'], other), '1', 'чуже репо без нових комітів');
+        assert.equal(await git(['status', '--porcelain', '--untracked-files=all'], other), '', 'у чужому репо нічого не зʼявилось');
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});

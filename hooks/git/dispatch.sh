@@ -26,6 +26,7 @@ if [ "$name" = "pre-push" ] && [ "$status" -eq 0 ] && [ "${ARCH_BACKUP:-1}" != "
         # закомітив би себе в ЧУЖЕ репо). Бекап має бачити лише своє репо - за cwd.
         (cd "$backup" && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY \
             -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_PREFIX -u GIT_NAMESPACE -u GIT_QUARANTINE_PATH \
+            -u GIT_CONFIG -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_IMPLICIT_WORK_TREE \
             nohup node "$script" "$projects" "$backup" --push-now >/dev/null 2>&1 &)
     fi
 fi
