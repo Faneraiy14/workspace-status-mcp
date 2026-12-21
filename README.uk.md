@@ -360,7 +360,7 @@ docker build -t workspace-status-mcp .
 docker run -i --rm -e GH_TOKEN=<token> -v "$HOME/Projects:/projects" workspace-status-mcp
 ```
 
-Сервер працює з MCP через stdio, тож `-i` обов'язковий. Потрібно: примонтована тека з проєктами (передавай `/projects` як `projectsRoot`) і `GH_TOKEN` для перевірок PR і релізів.
+Сервер працює з MCP через stdio, тож `-i` обов'язковий. Потрібно: примонтована тека з проєктами (передавай `/projects` як `projectsRoot`) і `GH_TOKEN` для статусу CI (`sweep_status`) і перевірок PR (`check_pr_status`).
 У конфігу MCP-клієнта: `"command": "docker"` з тими самими аргументами.
 
 ## Таймаут старту
