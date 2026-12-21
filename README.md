@@ -371,7 +371,7 @@ docker build -t workspace-status-mcp .
 docker run -i --rm -e GH_TOKEN=<token> -v "$HOME/Projects:/projects" workspace-status-mcp
 ```
 
-The server speaks MCP over stdio, so keep `-i`. Needs: your projects folder mounted (pass `/projects` as `projectsRoot`) and `GH_TOKEN` for PR/release checks.
+The server speaks MCP over stdio, so keep `-i`. Needs: your projects folder mounted (pass `/projects` as `projectsRoot`) and `GH_TOKEN` for CI status (`sweep_status`) and PR checks (`check_pr_status`).
 In an MCP client config use `"command": "docker"` with the same arguments.
 
 ## Startup timeout
